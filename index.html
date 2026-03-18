@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Advanced Weather App</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<link rel="stylesheet" href="animations.css"/>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  text-align: center;
+  color: white;
+  transition: 0.5s;
+}
+
+.card {
+  margin: 20px;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(255,255,255,0.1);
+  backdrop-filter: blur(15px);
+}
+
+input, button {
+  padding: 10px;
+  margin: 10px;
+  border-radius: 10px;
+  border: none;
+}
+
+#map { height: 300px; }
+
+#rainCanvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="rainCanvas"></canvas>
+
+<h1>🌦 Smart Weather App</h1>
+
+<input id="city" placeholder="Enter village / district / state">
+<button onclick="search()">Search</button>
+<button onclick="startVoice()">🎤</button>
+
+<div class="card">
+  <h2 id="place"></h2>
+  <h3 id="temp"></h3>
+  <p id="desc"></p>
+
+  <p>Humidity: <span id="humidity"></span></p>
+  <p>Wind: <span id="wind"></span></p>
+  <p>Feels: <span id="feels"></span></p>
+
+  <h3 id="aiInsight"></h3>
+</div>
+
+<canvas id="chart"></canvas>
+<div id="map"></div>
+
+<script>
+const key = "ab6f7b75463bbb61dd70f9b3880686eb"; // 🔴 add your key
+
+const place = document.getElementById("place");
+const temp = document.getElementById("temp");
+const desc = document.getElementById("desc");
+const humidity = document.getElementById("humidity");
+const wind = document.getElementById("wind");
+const feels = document.getElementById("feels");
+const aiInsight = document.getElementById("aiInsight");
+const chartCanvas = document.getElementById("chart");
+
+let map, chart;
+let rainActive = false;
+
+const canvas = document.getElementById("rainCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let drops = [];
+
+// 🌧 Rain Animation
+function createRain() {
+  drops = [];
+  for (let i = 0; i < 100; i++) {
+    drops.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      l: Math.random() * 20,
+      s: Math.random() * 5 + 2
+    });
+  }
+}
+
+function drawRain() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = "rgba(255,255,255,0.5)";
+  ctx.beginPath();
+  drops.forEach(d=>{
+    ctx.moveTo(d.x,d.y);
+    ctx.lineTo(d.x,d.y+d.l);
+  });
+  ctx.stroke();
+
+  drops.forEach(d=>{
+    d.y += d.s;
+    if(d.y > canvas.height) d.y = 0;
+  });
+}
+
+function animateRain(){
+  if(!rainActive) return;
+  drawRain();
+  requestAnimationFrame(animateRain);
+}
+
+// 🌙 Stars
+function createStars(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<100;i++){
+    ctx.fillStyle="white";
+    ctx.beginPath();
+    ctx.arc(Math.random()*canvas.width,Math.random()*canvas.height,2,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+// 🌍 INIT
+window.onload = ()=>{
+  navigator.geolocation.getCurrentPosition(pos=>{
+    fetchWeather(pos.coords.latitude,pos.coords.longitude);
+  });
+};
+
+// 📡 FETCH WEATHER
+async function fetchWeather(lat,lon){
+  const res = await fetch(
+    `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}&units=metric`
+  );
+
+  const data = await res.json();
+
+  updateUI(data);
+  createChart(data.name);
+  initMap(lat,lon);
+}
+
+// 🔍 SMART SEARCH (FIXED)
+async function search() {
+  const input = document.getElementById("city").value;
+
+  if (!input) return alert("Enter location");
+
+  // 🌍 Geocoding
+  const geoRes = await fetch(
+    `https://api.openweathermap.org/geo/1.0/direct?q=${input}&limit=1&appid=${key}`
+  );
+
+  const geoData = await geoRes.json();
+
+  if (!geoData.length) {
+    alert("Location not found");
+    return;
+  }
+
+  const { lat, lon, name, state, country } = geoData[0];
+
+  // ✅ Show accurate place
+  place.innerText = `${name}, ${state || ""}, ${country}`;
+
+  // 📡 Fetch weather
+  fetchWeather(lat, lon);
+}
+
+// 🎯 UI
+function updateUI(d){
+  temp.innerText = d.main.temp + "°C";
+  desc.innerText = d.weather[0].main;
+  humidity.innerText = d.main.humidity;
+  wind.innerText = d.wind.speed;
+  feels.innerText = d.main.feels_like;
+
+  aiInsight.innerText = generateInsight(d);
+
+  changeTheme(d.weather[0].main);
+}
+
+// 🤖 Insight
+function generateInsight(d){
+  const t = d.main.temp;
+  const w = d.weather[0].main;
+
+  if(w.includes("Rain")) return "Rain expected";
+  if(t>35) return "Very hot";
+  if(t<10) return "Cold weather";
+  return "Normal weather";
+}
+
+// 🎨 Theme
+function changeTheme(c){
+  rainActive = false;
+
+  if(c.includes("Rain")){
+    document.body.style.background="black";
+    rainActive = true;
+    createRain();
+    animateRain();
+  }
+  else if(c.includes("Clear")){
+    document.body.style.background="linear-gradient(to right, orange, yellow)";
+  }
+  else{
+    document.body.style.background="black";
+    createStars();
+  }
+}
+
+// 📊 Chart
+async function createChart(city){
+  const res = await fetch(
+    `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${key}&units=metric`
+  );
+
+  const data = await res.json();
+
+  const temps = data.list.slice(0,8).map(i=>i.main.temp);
+  const labels = data.list.slice(0,8).map(i=>i.dt_txt.split(" ")[1]);
+
+  if(chart) chart.destroy();
+
+  chart = new Chart(chartCanvas,{
+    type:"line",
+    data:{ labels, datasets:[{label:"Temp", data:temps}] }
+  });
+}
+
+// 🌍 MAP
+function initMap(lat,lon){
+  if(map) map.remove();
+
+  map = L.map('map').setView([lat,lon],10);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+  .addTo(map);
+
+  L.marker([lat,lon]).addTo(map);
+}
+
+// 🎤 Voice
+function startVoice(){
+  const rec = new (window.SpeechRecognition||window.webkitSpeechRecognition)();
+  rec.onresult = e=>{
+    const text = e.results[0][0].transcript;
+    document.getElementById("city").value = text;
+    search();
+  };
+  rec.start();
+}
+</script>
+
+</body>
+</html>

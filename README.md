@@ -20,8 +20,7 @@ A modern weather application that shows real-time weather data using OpenWeather
 
 ## 🌐 Live Demo
 
-https://github.com/shivasaireddyannem123-ops/weather-app
-
+https://shivasaireddyannem123-ops.github.io/weather-app/
 ## 👨‍💻 Author
 
 A.Shiva Sai Reddy
